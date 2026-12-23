@@ -1,11 +1,17 @@
 #!/bin/sh
 set -eu
-# Render supplies the credentials separately too. Keep them out of the JDBC URL.
-case "${RENDER_POSTGRES_URL:-}" in
-  postgresql://*@*/*) export SPRING_DATASOURCE_URL="jdbc:postgresql://${RENDER_POSTGRES_URL##*@}" ;;
-  *) echo "Missing Render PostgreSQL connection string" >&2; exit 1 ;;
+# Use the direct Neon connection string. Keep credentials out of JDBC diagnostics.
+case "${NEON_DATABASE_URL:-}" in
+  postgresql://*:*@*.neon.tech/*) ;;
+  *) echo "Set NEON_DATABASE_URL to the direct Neon PostgreSQL connection string" >&2; exit 1 ;;
 esac
-unset RENDER_POSTGRES_URL
+address=${NEON_DATABASE_URL#postgresql://}
+credentials=${address%@*}
+endpoint=${address##*@}
+export SPRING_DATASOURCE_USERNAME="${credentials%%:*}"
+export SPRING_DATASOURCE_PASSWORD="${credentials#*:}"
+export SPRING_DATASOURCE_URL="jdbc:postgresql://${endpoint%%\?*}?sslmode=verify-full&sslrootcert=/etc/ssl/certs/ca-certificates.crt"
+unset NEON_DATABASE_URL address credentials endpoint
 case "${SPRING_RABBITMQ_ADDRESSES:-}" in
   amqps://*@*/*) ;;
   *) echo "Set the complete CloudAMQP amqps URL including virtual host" >&2; exit 1 ;;

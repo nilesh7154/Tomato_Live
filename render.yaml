@@ -15,18 +15,8 @@ services:
     envVars:
       - key: SPRING_PROFILES_ACTIVE
         value: render
-      - key: RENDER_POSTGRES_URL
-        fromDatabase:
-          name: tomato-db
-          property: connectionString
-      - key: SPRING_DATASOURCE_USERNAME
-        fromDatabase:
-          name: tomato-db
-          property: user
-      - key: SPRING_DATASOURCE_PASSWORD
-        fromDatabase:
-          name: tomato-db
-          property: password
+      - key: NEON_DATABASE_URL
+        sync: false
       - key: SPRING_DATA_REDIS_URL
         fromService:
           name: tomato-locations
@@ -40,9 +30,3 @@ services:
         generateValue: true
       - key: EVAL_ENABLED
         value: "false"
-databases:
-  - name: tomato-db
-    region: singapore
-    postgresMajorVersion: "16"
-    plan: free
-    ipAllowList: []
