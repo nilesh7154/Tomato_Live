@@ -1,0 +1,103 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: tomato-live-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-tomatolive}
+      POSTGRES_USER: ${POSTGRES_USER:-tomatolive}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-tomatolive_dev_pass}
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-tomatolive} -d ${POSTGRES_DB:-tomatolive}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - tomato-net
+
+  redis:
+    image: redis:7-alpine
+    container_name: tomato-live-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - tomato-net
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: tomato-live-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-tomatolive}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-tomatolive_dev_pass}
+    ports:
+      - "${RABBITMQ_PORT:-5672}:5672"
+      - "${RABBITMQ_MGMT_PORT:-15672}:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    networks:
+      - tomato-net
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: tomato-live-backend
+    profiles: ["app"]
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      PORT: 8080
+      DATABASE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-tomatolive}
+      DATABASE_USERNAME: ${POSTGRES_USER:-tomatolive}
+      DATABASE_PASSWORD: ${POSTGRES_PASSWORD:-tomatolive_dev_pass}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USER:-tomatolive}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-tomatolive_dev_pass}
+      JWT_SECRET: ${JWT_SECRET:-replace-with-strong-production-secret-at-least-32-bytes}
+      JWT_EXPIRATION: ${JWT_EXPIRATION:-86400000}
+      EVAL_ENABLED: ${EVAL_ENABLED:-true}
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-whsec_aiopen_r2_test}
+      AI_API_KEY: ${AI_API_KEY:-not-configured}
+    ports:
+      - "${BACKEND_PORT:-8080}:8080"
+    networks:
+      - tomato-net
+
+volumes:
+  postgres_data:
+  redis_data:
+  rabbitmq_data:
+
+networks:
+  tomato-net:
+    driver: bridge

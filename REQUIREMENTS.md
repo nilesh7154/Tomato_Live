@@ -1,0 +1,54 @@
+# Tomato Live — Requirement Traceability Matrix
+
+This matrix tracks every mandatory, automated-evaluation, testing, and bonus requirement for **Tomato Live** (`M1`–`M7`, `EVAL`, `G1`–`G2`, `B1`–`B3`, and Phase 1 Infrastructure).
+
+Status legend:
+- `PENDING` — Not yet implemented
+- `IN_PROGRESS` — Currently being implemented or partially verified
+- `VERIFIED_LOCAL` — Implemented and verified locally against running dependencies/tests
+- `VERIFIED_LIVE` — Verified on the live public deployment
+
+---
+
+## Phase 1: Infrastructure, Build & Core Endpoints
+
+| Requirement ID | Official Requirement | Implementation Files | API Endpoints | Database Constraints | Test Cases | Local Verification Status | Live Verification Status | Known Limitations |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `INFRA-01` | Spring Boot 3.x (Java 21) modular monolith setup with Maven, Actuator, and Swagger UI at `/docs` | `backend/pom.xml`, `TomatoLiveApplication.java`, `OpenApiConfig.java`, `SecurityConfig.java`, `application*.yml` | `GET /actuator/health`, `GET /docs`, `GET /v3/api-docs` | `spring.jpa.hibernate.ddl-auto=validate`, Flyway enabled | `TomatoLiveApplicationTests` | `VERIFIED_LOCAL` | `PENDING` | Verified on local port `8081` because host `httpd` (PID `6348`) occupies `8080` |
+| `INFRA-02` | Docker Compose infrastructure for PostgreSQL (host `5433`), Redis (`6379`), RabbitMQ (`5672`/`15672`) with healthchecks | `docker-compose.yml`, `backend/Dockerfile`, `.env.example` | N/A | Persistent volumes, healthchecks | Infrastructure startup & health verification | `VERIFIED_LOCAL` | `PENDING` | None |
+
+---
+
+## Mandatory Modules (`M1`–`M7` & Evaluation Hooks)
+
+| Requirement ID | Official Requirement | Implementation Files | API Endpoints | Database Constraints | Test Cases | Local Verification Status | Live Verification Status | Known Limitations |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `M1-AUTH` | JWT stateless auth, BCrypt, 4 roles (`CUSTOMER`, `RESTAURANT`, `RIDER`, `ADMIN`), ownership checks, consistent JSON error envelope, secure CORS | Planned (`security/`, `auth/`, `common/exception/`) | Auth endpoints + protected `/api/**` | `users` unique email/username, non-null role & password hash | Scenarios 1–4 | `PENDING` | `PENDING` | Phase 2 |
+| `EVAL-01` | Automated evaluation actor provisioning (`EVAL_ENABLED`), creates actors, JWTs, capacities, coordinates near location | Planned (`evaluation/`) | `POST /api/eval/actors` | Unique user/actor IDs without collisions | Scenario 35 | `PENDING` | `PENDING` | Phase 2 |
+| `M2-STATE` | Order lifecycle `PLACED -> ACCEPTED -> READY -> PICKED_UP -> DELIVERED` + `CANCELLED`, status history, timestamps, payment-before-accept, rider-before-pickup, capacity release once | Planned (`order/`, `outbox/`) | `POST /api/orders`, `GET /api/orders/{id}`, `POST /api/orders/{id}/status` | Check constraints, FKs, `NUMERIC` monetary columns, `order_status_history` | Scenarios 5–7, 25–26 | `PENDING` | `PENDING` | Phase 3 |
+| `M2-IDEMP` | Transactional `Idempotency-Key` scoped to customer, normalized payload fingerprint, concurrent retry safety | Planned (`order/`) | `POST /api/orders` (`Idempotency-Key` header) | Unique constraint `(customer_id, idempotency_key)` on `idempotency_keys` | Scenarios 8–10 | `PENDING` | `PENDING` | Phase 3 |
+| `M3-LOC` | Rider 5s GPS pings stored in Redis GEO + freshness sorted set/hash, 60s server-timestamp offline detection, stale ping guard, radius search | Planned (`location/`) | `POST /api/riders/{id}/location` | No per-ping PostgreSQL writes | Scenarios 16–18 | `PENDING` | `PENDING` | Phase 5 |
+| `M4-DISPATCH` | Asynchronous RabbitMQ dispatch via transactional outbox, publisher confirms, DLQ, bounded retry, Redis GEO + PostgreSQL pessimistic/atomic capacity reservation, 30s offer expiry, reassignment | Planned (`dispatch/`, `outbox/`) | `GET /api/riders/{id}/offers`, `POST /api/riders/{id}/offers/{offerId}/accept` | Partial unique indexes for active offer/assignment per order, `CHECK (active_count + reserved_count <= capacity)` | Scenarios 19–24, 27–28 | `PENDING` | `PENDING` | Phase 6 |
+| `M5-TRACK` | Authenticated SSE order tracking, ownership check, initial snapshot, live coordinates, status updates, Haversine ETA, heartbeats, terminal state handling | Planned (`tracking/`) | `GET /api/orders/{id}/track` | Read-only from authoritative order/assignment + Redis location | Scenarios 29–31 | `PENDING` | `PENDING` | Phase 7 |
+| `M6-PAY` | Raw-body HMAC-SHA256 `X-Signature` verification, constant-time compare, timestamp tolerance, amount/order validation, atomic payment state, idempotent `webhook_events` | Planned (`payment/`) | `POST /api/payments/webhook` | Unique constraint on `webhook_events.event_id`, `payments.order_id` | Scenarios 11–15 | `PENDING` | `PENDING` | Phase 4 |
+| `M7-AI` | Spring AI real tool calling (`getOrderStatus`, `getOrderTimeline`, `getRiderLocation`, `getEstimatedDeliveryTime`, `classifyDelayReason`), ownership enforcement inside tools, grounded responses, outage fallback | Planned (`support/`) | `POST /api/support/ask` | `support_logs` persistence | Scenarios 32–34 | `PENDING` | `PENDING` | Phase 8 |
+
+---
+
+## Testing, Simulation & Load Testing (`G1`–`G2`)
+
+| Requirement ID | Official Requirement | Implementation Files | API Endpoints | Database Constraints | Test Cases | Local Verification Status | Live Verification Status | Known Limitations |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `G1-TESTS` | Integration & concurrency test suite (all 35 mandatory scenarios) using Testcontainers and injectable `Clock` | Planned (`backend/src/test/`) | All `/api/**` | Full Flyway PostgreSQL schema | 35 mandatory integration & concurrency tests | `PENDING` | `PENDING` | Phase 9 |
+| `G2-SIM` | End-to-end HTTP simulator (200 orders, 100 moving riders, 5s pings, signed webhooks, SSE checks) | Planned (`simulator/`) | All `/api/**` | Verified via API assertions | Zero double assignments, zero capacity violations | `PENDING` | `PENDING` | Phase 9 |
+| `G2-LOAD` | Load test (100 riders, 300 orders in 2-minute window, latency & throughput metrics) | Planned (`load-tests/`) | All `/api/**` | Verified via DB/API audit | Zero double assignments, zero capacity violations | `PENDING` | `PENDING` | Phase 9 |
+
+---
+
+## Bonus Features (`B1`–`B3`)
+
+| Requirement ID | Official Requirement | Implementation Files | API Endpoints | Database Constraints | Test Cases | Local Verification Status | Live Verification Status | Known Limitations |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `B1-RATELIMIT` | Redis token-bucket / sliding-window rate limiting returning HTTP 429 | Planned (`security/` / `common/`) | Auth, orders, location, support, eval | Redis keys | Rate limit verification tests | `PENDING` | `PENDING` | Phase 11 |
+| `B2-BATCHING` | Route-compatible two-order batching respecting capacity & ETA impact | Planned (`dispatch/`) | Dispatch worker / offers | Same capacity & assignment invariants | Batching concurrency tests | `PENDING` | `PENDING` | Phase 11 |
+| `B3-SURGE` | Configurable surge-aware dispatch scoring keeping nearest-rider default | Planned (`dispatch/`) | Dispatch worker / config | Same capacity & assignment invariants | Scoring strategy tests | `PENDING` | `PENDING` | Phase 11 |
