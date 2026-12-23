@@ -302,6 +302,12 @@ public class OrderService {
         }
 
         orderRepository.save(order);
+        eventPublisher.publishEvent(new OrderStatusChangedEvent(
+                order.getId(),
+                order.getStatus(),
+                order.getAssignedRiderId(),
+                now
+        ));
         return toResponse(
                 order,
                 orderItemRepository.findByOrderId(orderId),

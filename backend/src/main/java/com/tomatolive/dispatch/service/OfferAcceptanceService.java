@@ -73,18 +73,16 @@ public class OfferAcceptanceService {
     public OfferAcceptedResponse acceptOffer(AuthenticatedUser currentUser, UUID riderId, UUID offerId) {
         SecurityUtils.requireRiderAccess(currentUser, riderId);
 
-        DispatchOffer peek = offerRepository.findById(offerId)
+        // Query a lightweight projection first so Hibernate L1 cache does not hold a stale DispatchOffer before locking.
+        DispatchOfferRepository.OfferHeader header = offerRepository.findHeaderById(offerId)
                 .orElseThrow(() -> new ResourceNotFoundException("OFFER_NOT_FOUND", "Dispatch offer not found"));
 
-        if (currentUser.role() != UserRole.ADMIN && !peek.getRiderId().equals(riderId)) {
-            throw new ForbiddenException("FORBIDDEN", "You can only accept offers assigned to you");
-        }
-        if (!peek.getRiderId().equals(riderId)) {
+        if (!header.riderId().equals(riderId)) {
             throw new ForbiddenException("FORBIDDEN", "Offer does not belong to rider " + riderId);
         }
 
         // Canonical lock order across all dispatch transactions: orders -> riders -> dispatch_offers
-        Order order = orderRepository.findByIdForUpdate(peek.getOrderId())
+        Order order = orderRepository.findByIdForUpdate(header.orderId())
                 .orElseThrow(() -> new ResourceNotFoundException("ORDER_NOT_FOUND", "Order not found"));
         Rider rider = riderRepository.findByIdForUpdate(riderId)
                 .orElseThrow(() -> new ResourceNotFoundException("RIDER_NOT_FOUND", "Rider not found"));

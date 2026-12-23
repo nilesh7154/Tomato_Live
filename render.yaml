@@ -1,0 +1,48 @@
+services:
+  - type: keyvalue
+    name: tomato-locations
+    region: singapore
+    plan: free
+    ipAllowList: []
+  - type: web
+    name: tomato-live
+    region: singapore
+    runtime: docker
+    plan: free
+    dockerContext: ./backend
+    dockerfilePath: ./backend/Dockerfile.render
+    healthCheckPath: /actuator/health
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: render
+      - key: RENDER_POSTGRES_URL
+        fromDatabase:
+          name: tomato-db
+          property: connectionString
+      - key: SPRING_DATASOURCE_USERNAME
+        fromDatabase:
+          name: tomato-db
+          property: user
+      - key: SPRING_DATASOURCE_PASSWORD
+        fromDatabase:
+          name: tomato-db
+          property: password
+      - key: SPRING_DATA_REDIS_URL
+        fromService:
+          name: tomato-locations
+          type: keyvalue
+          property: connectionString
+      - key: SPRING_RABBITMQ_ADDRESSES
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: PAYMENT_WEBHOOK_SECRET
+        generateValue: true
+      - key: EVAL_ENABLED
+        value: "false"
+databases:
+  - name: tomato-db
+    region: singapore
+    postgresMajorVersion: "16"
+    plan: free
+    ipAllowList: []

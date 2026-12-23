@@ -27,4 +27,6 @@ app:
     secret: ${JWT_SECRET:dev-only-tomato-live-jwt-secret-key-must-be-at-least-32-bytes-long}
     expiration-ms: ${JWT_EXPIRATION:86400000}
   eval:
-    enabled: ${EVAL_ENABLED:true}
+    enabled: ${EVAL_ENABLED:false}
+  payment:
+    webhook-secret: ${PAYMENT_WEBHOOK_SECRET:local-development-only}

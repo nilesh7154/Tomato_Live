@@ -14,6 +14,16 @@ import java.util.UUID;
 
 public interface DispatchOfferRepository extends JpaRepository<DispatchOffer, UUID> {
 
+    record OfferHeader(UUID id, UUID orderId, UUID riderId) {
+    }
+
+    @Query("""
+            SELECT new com.tomatolive.dispatch.repository.DispatchOfferRepository$OfferHeader(d.id, d.orderId, d.riderId)
+              FROM DispatchOffer d
+             WHERE d.id = :id
+            """)
+    Optional<OfferHeader> findHeaderById(@Param("id") UUID id);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT d FROM DispatchOffer d WHERE d.id = :id")
     Optional<DispatchOffer> findByIdForUpdate(@Param("id") UUID id);

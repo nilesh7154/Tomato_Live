@@ -8,6 +8,9 @@ public record PaymentProperties(
         long timestampToleranceSeconds
 ) {
     public PaymentProperties {
+        if (webhookSecret == null || webhookSecret.isBlank() || webhookSecret.startsWith("${")) {
+            throw new IllegalArgumentException("Set PAYMENT_WEBHOOK_SECRET");
+        }
         if (timestampToleranceSeconds <= 0) {
             timestampToleranceSeconds = 300L;
         }

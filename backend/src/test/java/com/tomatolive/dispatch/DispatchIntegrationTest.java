@@ -25,11 +25,9 @@ import com.tomatolive.support.AbstractIntegrationTest;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.amqp.core.AmqpAdmin;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Primary;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -37,11 +35,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import java.nio.charset.StandardCharsets;
-import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -60,41 +55,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class DispatchIntegrationTest extends AbstractIntegrationTest {
-
-    @TestConfiguration
-    static class DispatchClockConfig {
-        private static final AtomicReference<Instant> NOW =
-                new AtomicReference<>(Instant.now());
-
-        static void setNow(Instant instant) {
-            NOW.set(instant);
-        }
-
-        static void resetToRealNow() {
-            NOW.set(Instant.now());
-        }
-
-        @Bean
-        @Primary
-        Clock dispatchTestClock() {
-            return new Clock() {
-                @Override
-                public ZoneId getZone() {
-                    return ZoneOffset.UTC;
-                }
-
-                @Override
-                public Clock withZone(ZoneId zone) {
-                    return this;
-                }
-
-                @Override
-                public Instant instant() {
-                    return NOW.get();
-                }
-            };
-        }
-    }
 
     @Autowired
     private MockMvc mockMvc;
@@ -142,12 +102,22 @@ class DispatchIntegrationTest extends AbstractIntegrationTest {
     private RabbitTemplate rabbitTemplate;
 
     @Autowired
+    private AmqpAdmin amqpAdmin;
+
+    @Autowired
     private JdbcTemplate jdbcTemplate;
 
     @BeforeEach
-    void cleanGeoAndClock() {
-        DispatchClockConfig.setNow(Instant.now());
+    void cleanStateAndQueues() {
+        SharedTestClockConfig.resetToSystemClock();
         redisTemplate.delete(List.of(RiderLocationService.GEO_KEY, RiderLocationService.LAST_SEEN_KEY));
+        amqpAdmin.purgeQueue(RabbitMqConfig.DISPATCH_QUEUE, true);
+        amqpAdmin.purgeQueue(RabbitMqConfig.DISPATCH_RETRY_QUEUE, true);
+        amqpAdmin.purgeQueue(RabbitMqConfig.DISPATCH_DLQ, true);
+        jdbcTemplate.update("UPDATE outbox_events SET status = 'PUBLISHED' WHERE status = 'PENDING'");
+        jdbcTemplate.update("UPDATE dispatch_offers SET status = 'CANCELLED', capacity_released = TRUE WHERE status = 'PENDING'");
+        jdbcTemplate.update("UPDATE orders SET status = 'CANCELLED', dispatch_status = 'CANCELLED' WHERE status IN ('PLACED', 'ACCEPTED', 'READY')");
+        jdbcTemplate.update("UPDATE riders SET active_count = 0, reserved_count = 0");
     }
 
     private JsonNode registerActor(String role, double lat, double lng, int capacity) throws Exception {
@@ -196,7 +166,7 @@ class DispatchIntegrationTest extends AbstractIntegrationTest {
         byte[] raw = webhookJson.getBytes(StandardCharsets.UTF_8);
         String sig = PaymentWebhookSignature.signHeader(
                 paymentProperties.webhookSecret(),
-                DispatchClockConfig.dispatchTestClock().instant().getEpochSecond(),
+                SharedTestClockConfig.currentInstant().getEpochSecond(),
                 raw
         );
         mockMvc.perform(post("/api/payments/webhook")
@@ -428,7 +398,7 @@ class DispatchIntegrationTest extends AbstractIntegrationTest {
     @Test
     void offerExpirationReassignmentAndAcceptanceVsExpirationRace() throws Exception {
         Instant t0 = Instant.now();
-        DispatchClockConfig.setNow(t0);
+        SharedTestClockConfig.setFixedNow(t0);
 
         JsonNode customer = registerActor("CUSTOMER", 19.085, 72.885, 1);
         JsonNode restaurant = registerActor("RESTAURANT", 19.0760, 72.8777, 1);
@@ -458,7 +428,7 @@ class DispatchIntegrationTest extends AbstractIntegrationTest {
         });
 
         // Advance clock past 30s TTL
-        DispatchClockConfig.setNow(t0.plusSeconds(31));
+        SharedTestClockConfig.setFixedNow(t0.plusSeconds(31));
 
         // Expired offer cannot be accepted -> 409 OFFER_EXPIRED
         mockMvc.perform(post("/api/riders/" + nearId + "/offers/" + firstOfferId.get() + "/accept")
@@ -488,7 +458,7 @@ class DispatchIntegrationTest extends AbstractIntegrationTest {
 
         // Race acceptance vs expiration on the second offer right at expiry boundary
         DispatchOffer secondOffer = offerRepository.findById(UUID.fromString(secondOfferId.get())).orElseThrow();
-        DispatchClockConfig.setNow(secondOffer.getExpiresAt());
+        SharedTestClockConfig.setFixedNow(secondOffer.getExpiresAt());
 
         ExecutorService pool = Executors.newFixedThreadPool(2);
         CountDownLatch ready = new CountDownLatch(2);
@@ -536,7 +506,7 @@ class DispatchIntegrationTest extends AbstractIntegrationTest {
     @Test
     void outboxCrashRecoveryAndDelayedNoRiderRetryRecoverCleanly() throws Exception {
         Instant now = Instant.now();
-        DispatchClockConfig.setNow(now);
+        SharedTestClockConfig.setFixedNow(now);
 
         JsonNode customer = registerActor("CUSTOMER", 19.085, 72.885, 1);
         JsonNode restaurant = registerActor("RESTAURANT", 19.0760, 72.8777, 1);

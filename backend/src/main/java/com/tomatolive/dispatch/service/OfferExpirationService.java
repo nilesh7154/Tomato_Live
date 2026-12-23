@@ -64,14 +64,15 @@ public class OfferExpirationService {
 
     @Transactional
     public boolean expireSingleOffer(UUID offerId) {
-        DispatchOffer peek = offerRepository.findById(offerId).orElse(null);
-        if (peek == null || peek.getStatus() != OfferStatus.PENDING) {
+        // Query a lightweight projection first so Hibernate L1 cache does not hold a stale DispatchOffer before locking.
+        DispatchOfferRepository.OfferHeader header = offerRepository.findHeaderById(offerId).orElse(null);
+        if (header == null) {
             return false;
         }
 
         // Canonical lock order: orders -> riders -> dispatch_offers
-        Order order = orderRepository.findByIdForUpdate(peek.getOrderId()).orElse(null);
-        Rider rider = riderRepository.findByIdForUpdate(peek.getRiderId()).orElse(null);
+        Order order = orderRepository.findByIdForUpdate(header.orderId()).orElse(null);
+        Rider rider = riderRepository.findByIdForUpdate(header.riderId()).orElse(null);
         DispatchOffer offer = offerRepository.findByIdForUpdate(offerId).orElse(null);
 
         Instant now = clock.instant();

@@ -1,0 +1,324 @@
+{
+  "info": {
+    "name": "Tomato Live",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base",
+      "value": "http://localhost:8081"
+    }
+  ],
+  "item": [
+    {
+      "name": "Create actors",
+      "request": {
+        "method": "POST",
+        "url": "{{base}}/api/eval/actors",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"riders\":1,\"customers\":1,\"restaurants\":1,\"near\":{\"lat\":19.076,\"lng\":72.8777},\"rider_capacity\":1}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "for(const role of ['rider','customer','restaurant']) { const actor=pm.response.json()[role+'s'][0]; pm.collectionVariables.set(role,actor.token); pm.collectionVariables.set(role+'Id',actor.id); }"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ping",
+      "request": {
+        "method": "POST",
+        "url": "{{base}}/api/riders/{{riderId}}/location",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{rider}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"lat\":19.076,\"lng\":72.8777}"
+        }
+      },
+      "event": []
+    },
+    {
+      "name": "Place",
+      "request": {
+        "method": "POST",
+        "url": "{{base}}/api/orders",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{customer}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{$guid}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"restaurant_id\":\"{{restaurantId}}\",\"items\":[{\"item_name\":\"Rice\",\"quantity\":1,\"unit_price\":120}],\"delivery_lat\":19.081,\"delivery_lng\":72.88}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('order',pm.response.json().id)"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Pay",
+      "request": {
+        "method": "POST",
+        "url": "{{base}}/api/payments/webhook",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-Signature",
+            "value": "{{signature}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"id\":\"{{$guid}}\",\"type\":\"payment.succeeded\",\"data\":{\"order_id\":\"{{order}}\",\"amount\":120}}"
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const crypto = pm.require('npm:crypto-js@4.2.0');",
+              "const t=Math.floor(Date.now()/1000);",
+              "const raw=pm.variables.replaceIn(pm.request.body.raw);",
+              "pm.request.body.update(raw);",
+              "pm.variables.set('signature','t='+t+',v1='+crypto.HmacSHA256(t+'.'+raw, pm.environment.get('PAYMENT_WEBHOOK_SECRET')).toString());"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "ACCEPTED",
+      "request": {
+        "method": "POST",
+        "url": "{{base}}/api/orders/{{order}}/status",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{restaurant}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"status\":\"ACCEPTED\"}"
+        }
+      },
+      "event": []
+    },
+    {
+      "name": "READY",
+      "request": {
+        "method": "POST",
+        "url": "{{base}}/api/orders/{{order}}/status",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{restaurant}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"status\":\"READY\"}"
+        }
+      },
+      "event": []
+    },
+    {
+      "name": "Poll until offered",
+      "request": {
+        "method": "GET",
+        "url": "{{base}}/api/riders/{{riderId}}/offers",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{rider}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const o=pm.response.json().offers.find(o=>o.order_id===pm.collectionVariables.get('order')); if(o) pm.collectionVariables.set('offer',o.offer_id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Accept offer",
+      "request": {
+        "method": "POST",
+        "url": "{{base}}/api/riders/{{riderId}}/offers/{{offer}}/accept",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{rider}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      },
+      "event": []
+    },
+    {
+      "name": "PICKED_UP",
+      "request": {
+        "method": "POST",
+        "url": "{{base}}/api/orders/{{order}}/status",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{rider}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"status\":\"PICKED_UP\"}"
+        }
+      },
+      "event": []
+    },
+    {
+      "name": "Support",
+      "request": {
+        "method": "POST",
+        "url": "{{base}}/api/support/ask",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{customer}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"order_id\":\"{{order}}\",\"question\":\"Where is my order?\"}"
+        }
+      },
+      "event": []
+    },
+    {
+      "name": "Track in separate tab",
+      "request": {
+        "method": "GET",
+        "url": "{{base}}/api/orders/{{order}}/track",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{customer}}"
+          },
+          {
+            "key": "Accept",
+            "value": "text/event-stream"
+          }
+        ]
+      },
+      "event": []
+    },
+    {
+      "name": "DELIVERED",
+      "request": {
+        "method": "POST",
+        "url": "{{base}}/api/orders/{{order}}/status",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{rider}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"status\":\"DELIVERED\"}"
+        }
+      },
+      "event": []
+    },
+    {
+      "name": "Read",
+      "request": {
+        "method": "GET",
+        "url": "{{base}}/api/orders/{{order}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{customer}}"
+          }
+        ]
+      },
+      "event": []
+    }
+  ]
+}

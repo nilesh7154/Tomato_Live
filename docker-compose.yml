@@ -83,13 +83,13 @@ services:
       RABBITMQ_PORT: 5672
       RABBITMQ_USERNAME: ${RABBITMQ_USER:-tomatolive}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-tomatolive_dev_pass}
-      JWT_SECRET: ${JWT_SECRET:-replace-with-strong-production-secret-at-least-32-bytes}
+      JWT_SECRET: ${JWT_SECRET:-}
       JWT_EXPIRATION: ${JWT_EXPIRATION:-86400000}
-      EVAL_ENABLED: ${EVAL_ENABLED:-true}
-      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-whsec_aiopen_r2_test}
+      EVAL_ENABLED: ${EVAL_ENABLED:-false}
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-}
       AI_API_KEY: ${AI_API_KEY:-not-configured}
     ports:
-      - "${BACKEND_PORT:-8080}:8080"
+      - "${BACKEND_PORT:-8081}:8080"
     networks:
       - tomato-net
 

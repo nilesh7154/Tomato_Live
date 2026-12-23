@@ -1,0 +1,19 @@
+server:
+  forward-headers-strategy: framework
+  tomcat:
+    threads:
+      max: 24
+      min-spare: 2
+spring:
+  datasource:
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 1
+  rabbitmq:
+    ssl:
+      enabled: true
+      verify-hostname: true
+management:
+  endpoint:
+    health:
+      show-details: never

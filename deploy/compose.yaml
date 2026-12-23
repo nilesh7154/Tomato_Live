@@ -1,0 +1,98 @@
+name: tomato-live-vps
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: tomatolive
+      POSTGRES_USER: tomatolive
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Run deploy.sh}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "tomatolive"]
+      interval: 5s
+      timeout: 4s
+      retries: 24
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?Run deploy.sh}"]
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 4s
+      retries: 24
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    hostname: tomato-broker
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: tomatolive
+      RABBITMQ_DEFAULT_PASS: ${MQ_PASSWORD:?Run deploy.sh}
+    volumes:
+      - mqdata:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 7s
+      retries: 24
+  backend:
+    image: eclipse-temurin:21-jre-alpine
+    user: "10001:10001"
+    restart: unless-stopped
+    command: ["java", "-XX:MaxRAMPercentage=60", "-jar", "/app.jar"]
+    volumes:
+      - ./app.jar:/app.jar:ro
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SERVER_FORWARD_HEADERS_STRATEGY: framework
+      PORT: 8080
+      DATABASE_URL: jdbc:postgresql://postgres:5432/tomatolive
+      DATABASE_USERNAME: tomatolive
+      DATABASE_PASSWORD: ${DB_PASSWORD}
+      REDIS_HOST: redis
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USERNAME: tomatolive
+      RABBITMQ_PASSWORD: ${MQ_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?Run deploy.sh}
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:?Run deploy.sh}
+      EVAL_ENABLED: ${EVAL_ENABLED:-false}
+      AI_API_KEY: ${AI_API_KEY:-not-configured}
+      AI_MODEL: ${AI_MODEL:-gpt-4o-mini}
+      AI_BASE_URL: ${AI_BASE_URL:-https://api.openai.com}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/actuator/health | grep -q UP"]
+      interval: 10s
+      timeout: 5s
+      start_period: 90s
+      retries: 12
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      backend: {condition: service_healthy}
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:?Run deploy.sh}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certs:/data
+      - config:/config
+volumes:
+  pgdata:
+  redisdata:
+  mqdata:
+  certs:
+  config:
