@@ -1,10 +1,9 @@
 package com.tomatolive;
 
+import com.tomatolive.support.AbstractIntegrationTest;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
 
-@SpringBootTest
-class TomatoLiveApplicationTests {
+class TomatoLiveApplicationTests extends AbstractIntegrationTest {
 
     @Test
     void contextLoads() {
