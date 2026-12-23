@@ -5,9 +5,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tomatolive.outbox.OutboxEvent;
 import com.tomatolive.outbox.OutboxEventRepository;
 import com.tomatolive.outbox.OutboxStatus;
+import com.tomatolive.location.RiderLocationService;
 import com.tomatolive.support.AbstractIntegrationTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
@@ -48,6 +50,9 @@ class OrderIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private StringRedisTemplate redisTemplate;
 
     private JsonNode provisionActors(int riders, int restaurants, int customers, int capacity) throws Exception {
         String body = """
@@ -184,6 +189,8 @@ class OrderIntegrationTest extends AbstractIntegrationTest {
     @Test
     void orderStateMachineGuardsOutboxAndCapacityRelease() throws Exception {
         JsonNode actors = provisionActors(2, 1, 1, 1);
+        // Clear Redis GEO so background DispatchWorker does not race with manual assignment fixture below.
+        redisTemplate.delete(List.of(RiderLocationService.GEO_KEY, RiderLocationService.LAST_SEEN_KEY));
         String restaurantToken = actors.get("restaurants").get(0).get("token").asText();
         String restaurantId = actors.get("restaurants").get(0).get("id").asText();
         String customerToken = actors.get("customers").get(0).get("token").asText();
@@ -270,7 +277,7 @@ class OrderIntegrationTest extends AbstractIntegrationTest {
         List<OutboxEvent> outboxEvents = outboxEventRepository.findByAggregateIdOrderByCreatedAtAsc(orderId);
         assertThat(outboxEvents).hasSize(1);
         assertThat(outboxEvents.get(0).getEventType()).isEqualTo("ORDER_READY_FOR_DISPATCH");
-        assertThat(outboxEvents.get(0).getStatus()).isEqualTo(OutboxStatus.PENDING);
+        assertThat(outboxEvents.get(0).getStatus()).isIn(OutboxStatus.PENDING, OutboxStatus.PUBLISHED);
 
         // Cannot pick up before rider assignment
         mockMvc.perform(post("/api/orders/" + orderId + "/status")
@@ -358,6 +365,7 @@ class OrderIntegrationTest extends AbstractIntegrationTest {
     @Test
     void cancellationReleasesAssignedRiderCapacityOnce() throws Exception {
         JsonNode actors = provisionActors(1, 1, 1, 1);
+        redisTemplate.delete(List.of(RiderLocationService.GEO_KEY, RiderLocationService.LAST_SEEN_KEY));
         String restaurantToken = actors.get("restaurants").get(0).get("token").asText();
         String restaurantId = actors.get("restaurants").get(0).get("id").asText();
         String customerToken = actors.get("customers").get(0).get("token").asText();

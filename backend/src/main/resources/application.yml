@@ -81,6 +81,19 @@ app:
     default-search-radius-km: ${LOCATION_SEARCH_RADIUS_KM:5.0}
     max-search-radius-km: ${LOCATION_MAX_SEARCH_RADIUS_KM:15.0}
     hash-ttl-seconds: ${LOCATION_HASH_TTL_SECONDS:3600}
+  dispatch:
+    offer-ttl-seconds: ${DISPATCH_OFFER_TTL_SECONDS:30}
+    outbox-poll-interval-ms: ${DISPATCH_OUTBOX_POLL_MS:500}
+    outbox-batch-size: ${DISPATCH_OUTBOX_BATCH_SIZE:50}
+    outbox-lease-seconds: ${DISPATCH_OUTBOX_LEASE_SECONDS:15}
+    outbox-max-retries: ${DISPATCH_OUTBOX_MAX_RETRIES:10}
+    outbox-confirm-timeout-ms: ${DISPATCH_OUTBOX_CONFIRM_TIMEOUT_MS:5000}
+    expiration-poll-interval-ms: ${DISPATCH_EXPIRATION_POLL_MS:2000}
+    retry-delay-ms: ${DISPATCH_RETRY_DELAY_MS:2000}
+    max-dispatch-attempts: ${DISPATCH_MAX_ATTEMPTS:10}
+    search-radius-km: ${DISPATCH_SEARCH_RADIUS_KM:5.0}
+    expanded-search-radius-km: ${DISPATCH_EXPANDED_RADIUS_KM:12.0}
+    candidate-limit: ${DISPATCH_CANDIDATE_LIMIT:25}
 
 logging:
   pattern:

@@ -12,6 +12,7 @@ import com.tomatolive.customer.Customer;
 import com.tomatolive.customer.CustomerRepository;
 import com.tomatolive.dispatch.DispatchStatus;
 import com.tomatolive.dispatch.service.RiderCapacityReleaseService;
+import com.tomatolive.outbox.OutboxCommittedEvent;
 import com.tomatolive.outbox.OutboxEvent;
 import com.tomatolive.outbox.OutboxEventRepository;
 import com.tomatolive.payment.Payment;
@@ -20,6 +21,7 @@ import com.tomatolive.payment.PaymentStatus;
 import com.tomatolive.restaurant.Restaurant;
 import com.tomatolive.restaurant.RestaurantRepository;
 import com.tomatolive.security.AuthenticatedUser;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,6 +51,7 @@ public class OrderService {
     private final PaymentRepository paymentRepository;
     private final OutboxEventRepository outboxEventRepository;
     private final RiderCapacityReleaseService capacityReleaseService;
+    private final ApplicationEventPublisher eventPublisher;
     private final ObjectMapper objectMapper;
     private final Clock clock;
 
@@ -62,6 +65,7 @@ public class OrderService {
             PaymentRepository paymentRepository,
             OutboxEventRepository outboxEventRepository,
             RiderCapacityReleaseService capacityReleaseService,
+            ApplicationEventPublisher eventPublisher,
             ObjectMapper objectMapper,
             Clock clock
     ) {
@@ -74,6 +78,7 @@ public class OrderService {
         this.paymentRepository = paymentRepository;
         this.outboxEventRepository = outboxEventRepository;
         this.capacityReleaseService = capacityReleaseService;
+        this.eventPublisher = eventPublisher;
         this.objectMapper = objectMapper;
         this.clock = clock;
     }
@@ -373,6 +378,7 @@ public class OrderService {
                     now
             );
             outboxEventRepository.save(event);
+            eventPublisher.publishEvent(new OutboxCommittedEvent(eventId));
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("Failed to serialize dispatch outbox payload", e);
         }
