@@ -72,6 +72,8 @@ public class SecurityConfig {
                             "/api/auth/login"
                     ).permitAll();
 
+                    auth.requestMatchers(HttpMethod.POST, "/api/payments/webhook").permitAll();
+
                     if (evalProperties.enabled()) {
                         auth.requestMatchers(HttpMethod.POST, "/api/eval/actors").permitAll();
                     } else {
