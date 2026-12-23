@@ -5,6 +5,7 @@ import com.tomatolive.common.exception.ConflictException;
 import com.tomatolive.common.exception.ForbiddenException;
 import com.tomatolive.customer.Customer;
 import com.tomatolive.customer.CustomerRepository;
+import com.tomatolive.location.RiderLocationService;
 import com.tomatolive.restaurant.Restaurant;
 import com.tomatolive.restaurant.RestaurantRepository;
 import com.tomatolive.rider.Rider;
@@ -33,6 +34,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final AuthenticationManager authenticationManager;
     private final JwtService jwtService;
+    private final RiderLocationService riderLocationService;
     private final Clock clock;
 
     public AuthService(
@@ -43,6 +45,7 @@ public class AuthService {
             PasswordEncoder passwordEncoder,
             AuthenticationManager authenticationManager,
             JwtService jwtService,
+            RiderLocationService riderLocationService,
             Clock clock
     ) {
         this.userRepository = userRepository;
@@ -52,6 +55,7 @@ public class AuthService {
         this.passwordEncoder = passwordEncoder;
         this.authenticationManager = authenticationManager;
         this.jwtService = jwtService;
+        this.riderLocationService = riderLocationService;
         this.clock = clock;
     }
 
@@ -171,6 +175,9 @@ public class AuthService {
                         now
                 );
                 riderRepository.save(rider);
+                if (request.lat() != null && request.lng() != null) {
+                    riderLocationService.seedLocation(actorId, request.lat(), request.lng(), now);
+                }
                 yield actorId;
             }
             case ADMIN -> throw new ForbiddenException("ADMIN_REGISTRATION_FORBIDDEN",

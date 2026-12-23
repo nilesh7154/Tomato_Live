@@ -8,6 +8,7 @@ import com.tomatolive.common.exception.ForbiddenException;
 import com.tomatolive.config.EvalProperties;
 import com.tomatolive.customer.Customer;
 import com.tomatolive.customer.CustomerRepository;
+import com.tomatolive.location.RiderLocationService;
 import com.tomatolive.restaurant.Restaurant;
 import com.tomatolive.restaurant.RestaurantRepository;
 import com.tomatolive.rider.Rider;
@@ -35,6 +36,7 @@ public class EvalService {
     private final CustomerRepository customerRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final RiderLocationService riderLocationService;
     private final Clock clock;
 
     public EvalService(
@@ -45,6 +47,7 @@ public class EvalService {
             CustomerRepository customerRepository,
             PasswordEncoder passwordEncoder,
             JwtService jwtService,
+            RiderLocationService riderLocationService,
             Clock clock
     ) {
         this.evalProperties = evalProperties;
@@ -54,6 +57,7 @@ public class EvalService {
         this.customerRepository = customerRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
+        this.riderLocationService = riderLocationService;
         this.clock = clock;
     }
 
@@ -128,6 +132,16 @@ public class EvalService {
         userRepository.saveAll(usersToSave);
         if (!ridersToSave.isEmpty()) {
             riderRepository.saveAll(ridersToSave);
+            for (Rider rider : ridersToSave) {
+                if (rider.getLastKnownLat() != null && rider.getLastKnownLng() != null) {
+                    riderLocationService.seedLocation(
+                            rider.getId(),
+                            rider.getLastKnownLat(),
+                            rider.getLastKnownLng(),
+                            now
+                    );
+                }
+            }
         }
         if (!restaurantsToSave.isEmpty()) {
             restaurantRepository.saveAll(restaurantsToSave);
