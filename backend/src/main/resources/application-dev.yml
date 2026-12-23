@@ -1,0 +1,30 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5433}/${POSTGRES_DB:tomatolive}
+    username: ${POSTGRES_USER:tomatolive}
+    password: ${POSTGRES_PASSWORD:tomatolive_dev_pass}
+    driver-class-name: org.postgresql.Driver
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:tomatolive}
+    password: ${RABBITMQ_PASSWORD:tomatolive_dev_pass}
+
+management:
+  endpoint:
+    health:
+      show-details: always
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:dev-only-tomato-live-jwt-secret-key-must-be-at-least-32-bytes-long}
+    expiration-ms: ${JWT_EXPIRATION:86400000}
+  eval:
+    enabled: ${EVAL_ENABLED:true}
